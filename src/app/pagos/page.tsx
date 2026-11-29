@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AppShell } from "@/components/AppShell";
-import { toISODateLocal, parseLocalDate } from "@/lib/date";
+import { toISODateLocal, parseLocalDate, lunesDe } from "@/lib/date";
 import { costeCompeticiones } from "@/lib/costes";
 import { PagosView } from "./PagosView";
 
@@ -62,7 +62,9 @@ export default async function PagosPage({
     supabase
       .from("asignaciones")
       .select("semana, grupo_id, entrenador_id")
-      .gte("semana", mes)
+      // Desde el lunes de la semana del día 1, aunque sea del mes anterior:
+      // PagosView cuenta de cada semana solo los días de este mes.
+      .gte("semana", toISODateLocal(lunesDe(mesDate)))
       .lte("semana", mesFin)
       .order("semana"),
     supabase
@@ -115,6 +117,7 @@ export default async function PagosPage({
       ) : (
         <PagosView
           mes={mes}
+          mesFin={mesFin}
           mesAnterior={toISODateLocal(anteriorDate)}
           mesSiguiente={toISODateLocal(siguienteDate)}
           grupos={grupos ?? []}

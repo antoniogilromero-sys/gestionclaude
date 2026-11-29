@@ -1607,3 +1607,13 @@ Es el mismo "cuaderno" que `/duatlon`: la pantalla y las acciones son comunes
 `src/lib/cuadernos.ts` (tabla, almacén y apartados). Para otro apartado así:
 una entrada ahí, una página de 3 líneas, su migración y la tarjeta en
 Administración. `docs/migracion_liga_clubes.sql` la ejecuta Antón a mano.
+
+## Coste mensual: del día 1 al 30/31 exactos (noviembre 2026)
+
+Pedido de Antón: el coste de un mes cuenta **solo los días de ese mes**. Una
+semana a caballo reparte cada entrenamiento según su fecha
+(`gruposEntreFechas` en `src/lib/costes.ts`, usado por el corte mensual de
+`/reparto` y por `/pagos`). Sustituye al criterio anterior ("la semana entera
+va al mes de su lunes"). El coste **semanal** de `/reparto` sigue siendo de
+lunes a domingo; si la semana toca dos meses, debajo salen los dos cortes.
+Cualquier cálculo mensual nuevo tiene que seguir esta regla.

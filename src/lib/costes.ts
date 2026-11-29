@@ -1,6 +1,7 @@
 // Cálculo de coste de entrenadores, compartido entre /reparto y /pagos
 // para que las dos pantallas usen siempre la misma tarifa y las mismas
 // horas — si algún día cambia una tarifa general, se cambia aquí una vez.
+import { parseLocalDate, toISODateLocal } from "@/lib/date";
 
 // Sin excepción propia en tarifas_entrenador, se paga esto: por HORA en
 // natación, carrera y fuerza (fuerza a 15 €/h confirmado por Antón, no salía
@@ -147,6 +148,43 @@ export const DISCIPLINA_TAG: Record<string, string> = {
 
 export type Asignacion = { grupo_id: number; entrenador_id: string };
 export type EntrenadorConNombre = { id: string; nombre: string };
+
+// Posición de cada día dentro de la semana, contando desde el lunes (sin
+// acentos: así se guardan en grupos.dias, y por si alguno llega con ellos).
+const DIA_DESDE_LUNES: Record<string, number> = {
+  lunes: 0,
+  martes: 1,
+  miercoles: 2,
+  jueves: 3,
+  viernes: 4,
+  sabado: 5,
+  domingo: 6,
+};
+
+// Deja a cada grupo solo con los días que, en la semana que empieza en
+// `lunes`, caen entre `desde` y `hasta` (fechas AAAA-MM-DD, incluidas).
+//
+// Es lo que hace que el coste MENSUAL vaya del día 1 al 30/31 exactos
+// (pedido de Antón, noviembre 2026): una semana a caballo entre dos meses
+// reparte cada entrenamiento al mes de su fecha. Antes la semana entera iba
+// al mes de su lunes. El coste SEMANAL sigue siendo de lunes a domingo.
+export function gruposEntreFechas(
+  grupos: Grupo[],
+  lunes: string,
+  desde: string,
+  hasta: string,
+): Grupo[] {
+  return grupos.map((g) => ({
+    ...g,
+    dias: g.dias.filter((dia) => {
+      const clave = dia.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+      const fecha = parseLocalDate(lunes);
+      fecha.setDate(fecha.getDate() + (DIA_DESDE_LUNES[clave] ?? 0));
+      const iso = toISODateLocal(fecha);
+      return iso >= desde && iso <= hasta;
+    }),
+  }));
+}
 
 // Para un conjunto de asignaciones de UNA semana, cuánto le corresponde
 // a cada entrenador — compartido entre /reparto y /pagos para que las

@@ -76,10 +76,16 @@ export default async function RepartoPage({
   ]);
 
   let tarifas: { entrenador_id: string; disciplina: string; euros_hora: number }[] = [];
-  let asignacionesPorSemanaMes: { semana: string; asignaciones: { grupo_id: number; entrenador_id: string }[] }[] = [];
-  // Competiciones del calendario del mes que se está viendo (el coste de
-  // cada una cae en la semana de su fecha), quién va a cada una, y las
-  // cuatro personas que pueden aparecer. Solo para el director: es dinero.
+  // Un corte por cada mes que toca la semana que se está viendo (dos si va a
+  // caballo entre dos meses), cada uno del día 1 al último día.
+  let mesesCorte: {
+    inicio: string;
+    fin: string;
+    semanas: { semana: string; asignaciones: { grupo_id: number; entrenador_id: string }[] }[];
+  }[] = [];
+  // Competiciones del calendario de esos meses (el coste de cada una cae en
+  // la semana y el mes de su fecha), quién va a cada una, y las cuatro
+  // personas que pueden aparecer. Solo para el director: es dinero.
   let competicionesMes: { id: number; nombre: string; fecha: string | null }[] = [];
   let asignacionesCompeticion: { competicion_id: number; entrenador_id: string }[] = [];
   let entrenadoresCompeticion: { id: string; nombre: string }[] = [];
@@ -90,23 +96,38 @@ export default async function RepartoPage({
       .select("entrenador_id, disciplina, euros_hora");
     tarifas = data ?? [];
 
-    // Coste acumulado del mes en el que cae la semana que se está
-    // viendo — mismo criterio de mes natural que /pagos, para poder
-    // enseñar el corte total justo debajo del coste semanal.
-    const mesInicio = toISODateLocal(primerDiaMes(semanaDate));
-    const mesFin = toISODateLocal(ultimoDiaMes(semanaDate));
+    // Coste acumulado de cada mes natural que toca esta semana — mismo
+    // criterio que /pagos: del día 1 al último, aunque haya semanas a
+    // caballo (por eso se pide desde el lunes de la semana del día 1).
+    const domingo = new Date(semanaDate);
+    domingo.setDate(semanaDate.getDate() + 6);
+    const meses = [semanaDate, domingo]
+      .filter((d, i) => i === 0 || d.getMonth() !== semanaDate.getMonth())
+      .map((d) => ({ primero: primerDiaMes(d), ultimo: ultimoDiaMes(d) }));
+    const mesInicio = toISODateLocal(meses[0].primero);
+    const mesFin = toISODateLocal(meses[meses.length - 1].ultimo);
     const { data: asignacionesMes } = await supabase
       .from("asignaciones")
       .select("semana, grupo_id, entrenador_id")
-      .gte("semana", mesInicio)
+      .gte("semana", toISODateLocal(lunesDe(meses[0].primero)))
       .lte("semana", mesFin)
       .order("semana");
 
     const semanasMes = [...new Set((asignacionesMes ?? []).map((a) => a.semana))].sort();
-    asignacionesPorSemanaMes = semanasMes.map((s) => ({
-      semana: s,
-      asignaciones: (asignacionesMes ?? []).filter((a) => a.semana === s),
-    }));
+    mesesCorte = meses.map(({ primero, ultimo }) => {
+      const desde = toISODateLocal(lunesDe(primero));
+      const fin = toISODateLocal(ultimo);
+      return {
+        inicio: toISODateLocal(primero),
+        fin,
+        semanas: semanasMes
+          .filter((s) => s >= desde && s <= fin)
+          .map((s) => ({
+            semana: s,
+            asignaciones: (asignacionesMes ?? []).filter((a) => a.semana === s),
+          })),
+      };
+    });
 
     const [compes, quienes] = await Promise.all([
       supabase
@@ -148,7 +169,7 @@ export default async function RepartoPage({
         entrenadores={entrenadores ?? []}
         asignacionesIniciales={asignaciones ?? []}
         tarifas={tarifas}
-        asignacionesPorSemanaMes={asignacionesPorSemanaMes}
+        mesesCorte={mesesCorte}
         competicionesMes={competicionesMes}
         asignacionesCompeticion={asignacionesCompeticion}
         entrenadoresCompeticion={entrenadoresCompeticion}

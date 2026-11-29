@@ -7,6 +7,7 @@ import { setAsignacion, copiarSemanaAnterior, setCompeticionEntrenador, enviarRe
 import {
   calcularFilas,
   costeCompeticiones,
+  gruposEntreFechas,
   DISCIPLINA_LABEL,
   DISCIPLINA_TAG,
   EUROS_COMPETICION,
@@ -59,6 +60,12 @@ function ordenarGrupos(a: Grupo, b: Grupo) {
   return (a.orden ?? 9999) - (b.orden ?? 9999) || a.id - b.id;
 }
 
+type MesCorte = {
+  inicio: string;
+  fin: string;
+  semanas: { semana: string; asignaciones: Asignacion[] }[];
+};
+
 function formatSemana(iso: string) {
   const [y, m, d] = iso.split("-").map(Number);
   const inicio = new Date(y, m - 1, d);
@@ -79,7 +86,7 @@ export function RepartoGrid({
   entrenadores,
   asignacionesIniciales,
   tarifas,
-  asignacionesPorSemanaMes,
+  mesesCorte,
   competicionesMes,
   asignacionesCompeticion,
   entrenadoresCompeticion,
@@ -94,7 +101,7 @@ export function RepartoGrid({
   entrenadores: Entrenador[];
   asignacionesIniciales: Asignacion[];
   tarifas: Tarifa[];
-  asignacionesPorSemanaMes: { semana: string; asignaciones: Asignacion[] }[];
+  mesesCorte: MesCorte[];
   competicionesMes: Competicion[];
   asignacionesCompeticion: AsignacionCompeticion[];
   entrenadoresCompeticion: Entrenador[];
@@ -461,15 +468,27 @@ export function RepartoGrid({
           costeCompeticion={costeCompeticiones(compAsignadoSemana)}
         />
       )}
-      {esDirector && (
-        <CosteMensual
-          grupos={grupos}
-          entrenadores={entrenadores}
-          tarifas={tarifas}
-          asignacionesPorSemanaMes={asignacionesPorSemanaMes}
-          costeCompeticion={costeCompeticiones(compAsignado)}
-        />
-      )}
+      {esDirector &&
+        mesesCorte.map((mes) => {
+          // Solo las competiciones con fecha dentro de ese mes.
+          const delMes = new Set(
+            competicionesMes
+              .filter((c) => c.fecha != null && c.fecha >= mes.inicio && c.fecha <= mes.fin)
+              .map((c) => c.id),
+          );
+          return (
+            <CosteMensual
+              key={mes.inicio}
+              grupos={grupos}
+              entrenadores={entrenadores}
+              tarifas={tarifas}
+              mes={mes}
+              costeCompeticion={costeCompeticiones(
+                compAsignado.filter((a) => delMes.has(a.competicion_id)),
+              )}
+            />
+          );
+        })}
     </div>
   );
 }
@@ -554,27 +573,28 @@ function CompeticionesSemana({
   );
 }
 
-// Corte acumulado del mes en el que cae la semana que se está viendo,
-// justo debajo del coste semanal — mismo cálculo que usa /pagos
+// Corte acumulado de un mes (del día 1 al último) de los que toca la semana
+// que se está viendo, justo debajo del coste semanal — mismo cálculo que usa /pagos
 // (calcularFilas, en src/lib/costes.ts) para que los dos coincidan
 // siempre. Solo se pide/renderiza para el director (ver page.tsx).
 function CosteMensual({
   grupos,
   entrenadores,
   tarifas,
-  asignacionesPorSemanaMes,
+  mes,
   costeCompeticion,
 }: {
   grupos: Grupo[];
   entrenadores: Entrenador[];
   tarifas: Tarifa[];
-  asignacionesPorSemanaMes: { semana: string; asignaciones: Asignacion[] }[];
+  mes: MesCorte;
   costeCompeticion: Record<string, number>;
 }) {
   const costeMes: Record<string, number> = {};
   let huboIncompletos = false;
-  for (const { asignaciones } of asignacionesPorSemanaMes) {
-    for (const f of calcularFilas(grupos, entrenadores, asignaciones, tarifas)) {
+  for (const { semana, asignaciones } of mes.semanas) {
+    const gruposDelMes = gruposEntreFechas(grupos, semana, mes.inicio, mes.fin);
+    for (const f of calcularFilas(gruposDelMes, entrenadores, asignaciones, tarifas)) {
       if (f.coste === 0 && f.completo) continue;
       costeMes[f.entrenador.id] = (costeMes[f.entrenador.id] ?? 0) + f.coste;
       if (!f.completo) huboIncompletos = true;
@@ -591,10 +611,14 @@ function CosteMensual({
 
   if (filas.length === 0) return null;
 
+  const [anio, numMes] = mes.inicio.split("-").map(Number);
+  const nombreMes = new Date(anio, numMes - 1, 1).toLocaleDateString("es-ES", { month: "long" });
+  const ultimoDia = Number(mes.fin.split("-")[2]);
+
   return (
     <div className="mt-4">
       <h2 className="font-display text-[14px] tracking-[.14em] uppercase text-mute mb-2.5">
-        Corte del mes
+        Corte de {nombreMes} (del 1 al {ultimoDia})
       </h2>
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-[13px]">
@@ -627,8 +651,8 @@ function CosteMensual({
         </table>
       </div>
       <p className="text-xs text-mute mt-2">
-        Suma de todas las semanas guardadas del mes en el que cae la semana que estás viendo,
-        más las competiciones de ese mes.
+        Entrenamientos con reparto guardado del día 1 al {ultimoDia} (las semanas a caballo
+        entre dos meses se parten por fecha), más las competiciones de esos días.
         {huboIncompletos && " * Algún grupo sin tarifa o sin horario (en las disciplinas que se pagan por hora) no entra en el cálculo."}
       </p>
     </div>

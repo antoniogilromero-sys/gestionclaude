@@ -5,11 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   calcularFilas,
+  gruposEntreFechas,
   DISCIPLINA_LABEL,
   type Grupo,
   type Tarifa,
   type Asignacion,
 } from "@/lib/costes";
+import { parseLocalDate, toISODateLocal } from "@/lib/date";
 import { crearPagoExtra, borrarPagoExtra } from "./actions";
 import { PagosReales } from "./PagosReales";
 
@@ -25,8 +27,21 @@ function formatMes(iso: string) {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
+const diaMes = (iso: string) => iso.split("-").reverse().slice(0, 2).join("/");
+
+// Días de la semana que empieza en `lunes` que pertenecen al mes mostrado.
+function tramoDelMes(lunes: string, mes: string, mesFin: string) {
+  const fecha = parseLocalDate(lunes);
+  fecha.setDate(fecha.getDate() + 6);
+  const domingo = toISODateLocal(fecha);
+  const desde = lunes > mes ? lunes : mes;
+  const hasta = domingo < mesFin ? domingo : mesFin;
+  return desde === hasta ? diaMes(desde) : `${diaMes(desde)} – ${diaMes(hasta)}`;
+}
+
 export function PagosView({
   mes,
+  mesFin,
   mesAnterior,
   mesSiguiente,
   grupos,
@@ -39,6 +54,7 @@ export function PagosView({
   pagosRealesError,
 }: {
   mes: string;
+  mesFin: string;
   mesAnterior: string;
   mesSiguiente: string;
   grupos: Grupo[];
@@ -62,7 +78,13 @@ export function PagosView({
 
   const filasPorSemana = asignacionesPorSemana.map(({ semana, asignaciones }) => ({
     semana,
-    filas: calcularFilas(grupos, entrenadores, asignaciones, tarifas),
+    // De una semana a caballo entre dos meses solo cuentan los días de este.
+    filas: calcularFilas(
+      gruposEntreFechas(grupos, semana, mes, mesFin),
+      entrenadores,
+      asignaciones,
+      tarifas,
+    ),
   }));
 
   // Agregado del mes: se suman las semanas ya calculadas, no se recalcula
@@ -186,7 +208,7 @@ export function PagosView({
         return (
           <div key={semana} className="mb-5">
             <h3 className="font-display text-[13px] tracking-[.12em] uppercase text-signal mb-2">
-              Semana {i + 1}
+              Semana {i + 1} · {tramoDelMes(semana, mes, mesFin)}
             </h3>
             <div className="overflow-x-auto -mx-[18px] px-[18px]">
               <table className="w-full min-w-[480px] border-collapse text-sm">
