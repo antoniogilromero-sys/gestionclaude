@@ -1591,10 +1591,19 @@ costes ni datos de contacto.
 del I Duatlón Cross Escolar Alpedrete (28/02/2027): Antón quería un sitio
 donde ir subiendo cosas. Cada entrada de `duatlon_items` puede llevar nota,
 enlace y/o archivo, y marcarse como tarea (pendiente/hecha), ordenadas por
-apartado (la lista de apartados es fija, `CATEGORIAS` en `DuatlonClient.tsx`).
+apartado (la lista de apartados es fija, en `src/lib/cuadernos.ts`).
 
 - `docs/migracion_duatlon_organizacion.sql` crea la tabla, el almacén privado
   `duatlon` y carga los enlaces y tareas iniciales. Antón la ejecuta a mano.
 - Los archivos se suben directos desde el navegador al almacén (mismo patrón
   que `/pedidos`); se abren con URL firmada de 1 hora.
 - La fecha de la prueba (cuenta atrás) está fija en `duatlon/page.tsx`.
+
+## Liga de Clubes y "cuadernos" de Administración (noviembre 2026)
+
+`/liga-clubes` (solo director) guarda la documentación de la Liga de Clubes.
+Es el mismo "cuaderno" que `/duatlon`: la pantalla y las acciones son comunes
+(`src/components/cuaderno`) y cada cuaderno se define en
+`src/lib/cuadernos.ts` (tabla, almacén y apartados). Para otro apartado así:
+una entrada ahí, una página de 3 líneas, su migración y la tarjeta en
+Administración. `docs/migracion_liga_clubes.sql` la ejecuta Antón a mano.

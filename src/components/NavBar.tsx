@@ -36,6 +36,7 @@ const DIRECTOR_ITEMS: NavItem[] = [
       "/prevision-entrenadores",
       "/equipos-prueba",
       "/duatlon",
+      "/liga-clubes",
     ],
   },
 ];

@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { CUADERNOS, type CuadernoId } from "@/lib/cuadernos";
 import { crearItem, marcarHecho, borrarItem } from "./actions";
 
 type Item = {
@@ -19,19 +20,20 @@ type Item = {
   creado_en: string;
 };
 
-const CATEGORIAS = [
-  "Permisos y Ayuntamiento",
-  "Federación",
-  "Circuitos",
-  "Material",
-  "Voluntarios",
-  "Patrocinadores",
-  "Presupuesto",
-  "Comunicación",
-  "Otros",
-];
+// Cabecera con cuenta atrás, para los cuadernos que van ligados a una fecha.
+export type Evento = { nombre: string; fecha: string; dias: number };
 
-export function DuatlonClient({ items, dias }: { items: Item[]; dias: number }) {
+export function CuadernoClient({
+  id,
+  items,
+  evento,
+}: {
+  id: CuadernoId;
+  items: Item[];
+  evento?: Evento;
+}) {
+  const cuaderno = CUADERNOS[id];
+  const CATEGORIAS: readonly string[] = cuaderno.categorias;
   const router = useRouter();
   const [filtro, setFiltro] = useState<string>("Todo");
   const [mostrarForm, setMostrarForm] = useState(false);
@@ -60,25 +62,23 @@ export function DuatlonClient({ items, dias }: { items: Item[]; dias: number }) 
   return (
     <div>
       <h2 className="font-display text-[14px] tracking-[.14em] uppercase text-mute mb-2.5">
-        Organización Duatlón
+        {cuaderno.titulo}
       </h2>
 
       <div className="bg-surf border border-edge rounded-[10px] p-3.5 mb-3">
-        <b className="block text-[16px] font-semibold">I Duatlón Cross Escolar Alpedrete</b>
-        <span className="text-sm text-mute">Domingo 28 de febrero de 2027</span>
-        <div className="grid grid-cols-2 gap-2 mt-3">
-          <div className="bg-deep border border-edge rounded-lg p-2.5">
-            <span className="text-[11px] text-mute block mb-0.5">
-              {dias >= 0 ? "FALTAN" : "HACE"}
-            </span>
-            <b className="font-display text-[22px] leading-none">{Math.abs(dias)}</b>
-            <span className="text-xs text-mute"> días</span>
+        {evento && (
+          <div className="mb-3">
+            <b className="block text-[16px] font-semibold">{evento.nombre}</b>
+            <span className="text-sm text-mute">{evento.fecha}</span>
           </div>
-          <div className="bg-deep border border-edge rounded-lg p-2.5">
-            <span className="text-[11px] text-mute block mb-0.5">TAREAS HECHAS</span>
-            <b className="font-display text-[22px] leading-none">{hechas}</b>
-            <span className="text-xs text-mute"> de {tareas.length}</span>
-          </div>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          {evento ? (
+            <Dato titulo={evento.dias >= 0 ? "FALTAN" : "HACE"} valor={Math.abs(evento.dias)} sufijo="días" />
+          ) : (
+            <Dato titulo="ARCHIVOS" valor={items.filter((i) => i.archivo_ruta).length} sufijo="guardados" />
+          )}
+          <Dato titulo="TAREAS HECHAS" valor={hechas} sufijo={`de ${tareas.length}`} />
         </div>
       </div>
 
@@ -91,6 +91,7 @@ export function DuatlonClient({ items, dias }: { items: Item[]; dias: number }) 
 
       {mostrarForm && (
         <NuevoItem
+          id={id}
           categoriaInicial={filtro === "Todo" ? CATEGORIAS[0] : filtro}
           onGuardado={() => {
             setMostrarForm(false);
@@ -138,7 +139,7 @@ export function DuatlonClient({ items, dias }: { items: Item[]; dias: number }) 
             >
               {i.es_tarea && (
                 <button
-                  onClick={() => ejecutar(() => marcarHecho(i.id, !i.hecho))}
+                  onClick={() => ejecutar(() => marcarHecho(id, i.id, !i.hecho))}
                   aria-pressed={i.hecho}
                   aria-label={i.hecho ? `Marcar como pendiente: ${i.titulo}` : `Marcar como hecha: ${i.titulo}`}
                   className={`shrink-0 w-11 h-11 rounded-lg border text-lg cursor-pointer ${
@@ -178,7 +179,7 @@ export function DuatlonClient({ items, dias }: { items: Item[]; dias: number }) 
                 <div className="shrink-0 flex gap-1.5">
                   <button
                     onClick={async () => {
-                      await ejecutar(() => borrarItem(i.id));
+                      await ejecutar(() => borrarItem(id, i.id));
                       setConfirmando(null);
                     }}
                     className="min-h-[40px] px-2.5 rounded-lg border border-run text-run font-display text-[11px] uppercase cursor-pointer"
@@ -209,18 +210,31 @@ export function DuatlonClient({ items, dias }: { items: Item[]; dias: number }) 
   );
 }
 
+function Dato({ titulo, valor, sufijo }: { titulo: string; valor: number; sufijo: string }) {
+  return (
+    <div className="bg-deep border border-edge rounded-lg p-2.5">
+      <span className="text-[11px] text-mute block mb-0.5">{titulo}</span>
+      <b className="font-display text-[22px] leading-none">{valor}</b>
+      <span className="text-xs text-mute"> {sufijo}</span>
+    </div>
+  );
+}
+
 function orden(i: Item) {
   if (i.es_tarea) return i.hecho ? 2 : 0;
   return 1;
 }
 
 function NuevoItem({
+  id,
   categoriaInicial,
   onGuardado,
 }: {
+  id: CuadernoId;
   categoriaInicial: string;
   onGuardado: () => void;
 }) {
+  const cuaderno = CUADERNOS[id];
   const [categoria, setCategoria] = useState(categoriaInicial);
   const [titulo, setTitulo] = useState("");
   const [nota, setNota] = useState("");
@@ -246,10 +260,10 @@ function NuevoItem({
       // Nombre seguro para el almacén; el nombre original se guarda aparte.
       const limpio = fichero.name
         .normalize("NFD")
-        .replace(/[̀-ͯ]/g, "")
+        .replace(/\p{M}/gu, "")
         .replace(/[^a-zA-Z0-9._-]+/g, "_");
       ruta = `${Date.now()}-${limpio}`;
-      const { error: errorSubida } = await supabase.storage.from("duatlon").upload(ruta, fichero);
+      const { error: errorSubida } = await supabase.storage.from(cuaderno.bucket).upload(ruta, fichero);
       if (errorSubida) {
         setEnviando(false);
         setError(`No se ha podido subir el archivo: ${errorSubida.message}`);
@@ -257,7 +271,7 @@ function NuevoItem({
       }
     }
 
-    const resultado = await crearItem({
+    const resultado = await crearItem(id, {
       categoria,
       titulo: tituloFinal,
       nota,
@@ -269,7 +283,7 @@ function NuevoItem({
     setEnviando(false);
     if ("error" in resultado) {
       // Sin entrada que lo apunte, el archivo recién subido sobra.
-      if (ruta) await supabase.storage.from("duatlon").remove([ruta]);
+      if (ruta) await supabase.storage.from(cuaderno.bucket).remove([ruta]);
       setError(resultado.error);
       return;
     }
@@ -282,7 +296,7 @@ function NuevoItem({
     <div className="bg-surf border border-edge rounded-[10px] p-3.5 mb-4">
       <label className={etiqueta}>Apartado</label>
       <select value={categoria} onChange={(e) => setCategoria(e.target.value)} className={campo}>
-        {CATEGORIAS.map((c) => (
+        {cuaderno.categorias.map((c) => (
           <option key={c} value={c}>
             {c}
           </option>
@@ -292,7 +306,7 @@ function NuevoItem({
       <input
         value={titulo}
         onChange={(e) => setTitulo(e.target.value)}
-        placeholder="Plano de zonas, presupuesto ambulancia…"
+        placeholder={cuaderno.ejemplo}
         className={campo}
       />
       <label className={etiqueta}>Archivo (opcional)</label>
